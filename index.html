@@ -324,8 +324,8 @@ function viewExport(){
     '<label class="field" for="exp-from">Desde<input id="exp-from" type="date" value="'+ui.from+'"></label>'+
     '<label class="field" for="exp-to">Hasta<input id="exp-to" type="date" value="'+ui.to+'"></label></div>'+
     '<p class="note" id="exp-info"></p>'+
-    '<textarea id="exp-text" rows="10" readonly aria-label="Contenido del CSV"></textarea>'+
-    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="download">Descargar Excel (.xlsx)</button>'+'<button class="btn alt" data-act="download" data-k="csv">Descargar .csv</button>'+'<button class="btn alt" data-act="copy">Copiar texto</button>'+
+    
+    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="download">Descargar Excel (.xlsx)</button>'+
     '<p class="note">Siempre sale todo junto: una fila por día y una columna por tipo de trabajo. Solo salen los días que guardaste. Se genera un archivo Excel (.xlsx) con una columna por tipo; con “Enviar” eliges la app (Excel, Sheets, WhatsApp, correo).</p></div>';
 }
 
@@ -369,8 +369,8 @@ function xlsxFile(){
 }
 function csvFile(){var c=csvText();return new File(['\ufeff'+c.text],'RoomReg_'+ui.from+'_'+ui.to+'.csv',{type:'text/csv'})}
 function updateCsv(){
-  var ta=$('#exp-text');if(!ta)return;
-  var c=csvText();ta.value=c.text;
+  if(!$('#exp-info'))return;
+  var c=csvText();
   $('#exp-info').textContent=c.n?c.n+(c.n===1?' día con registros en este rango.':' días con registros en este rango.'):'No hay registros en este rango.';
 }
 
@@ -389,7 +389,7 @@ function viewSettings(){
 function renderDrawer(){
   var nav=function(v,icon,label){return '<button class="nav'+(ui.view===v?' on':'')+'" data-act="go" data-v="'+v+'">'+icon+label+'</button>'};
   $('#drawer').innerHTML='<div class="brand"><div class="logo">'+I.bed+'</div><div><strong>RoomReg</strong><span>Registro de habitaciones</span></div></div>'+
-    nav('day',I.today,'Hoy')+nav('cal',I.cal,'Calendario')+nav('types',I.tag,'Tipos de trabajo')+nav('export',I.csv,'Exportar CSV')+nav('settings',I.bell,'Recordatorio y copia')+
+    nav('day',I.today,'Hoy')+nav('cal',I.cal,'Calendario')+nav('types',I.tag,'Tipos de trabajo')+nav('export',I.csv,'Exportar Excel')+nav('settings',I.bell,'Recordatorio y copia')+
     '<div class="sep"></div><div class="lbl">Apariencia</div><div class="seg" role="group" aria-label="Apariencia">'+
     ['auto','light','dark'].map(function(k){return '<button data-act="theme" data-k="'+k+'" class="'+(S.theme===k?'on':'')+'">'+({auto:'Automático',light:'Claro',dark:'Oscuro'})[k]+'</button>'}).join('')+'</div>';
   $('#drawer').classList.toggle('on',ui.menu);$('#scrim').classList.toggle('on',ui.menu);
