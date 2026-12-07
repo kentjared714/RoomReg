@@ -234,7 +234,37 @@ function applyTheme(){var r=document.documentElement;if(S.theme==='auto')r.remov
 
 function chips(m){return '<div class="chips">'+S.types.map(function(t){return '<span class="chip"><i style="background:'+tColor(t.id)+'"></i>'+esc(t.name)+' <b>'+fmt(t,m[t.id])+'</b></span>'}).join('')+'</div>'}
 
+function workerTop(){
+  var v=ui.view,lg='<button class="ib" data-act="logo" aria-label="RoomReg">'+I.bed+'</button>',h='';
+  if(v==='day'){
+    var d=parse(ui.date),isT=ui.date===todayStr();
+    h='<div class="bar">'+lg+
+      '<button class="ib" data-act="shift" data-n="-1" aria-label="Día anterior">'+I.left+'</button>'+
+      '<button class="title" data-act="today" aria-label="Ir a hoy"><small>'+(isT?'Hoy · ':'')+DAYS[d.getDay()]+'</small><strong>'+d.getDate()+' de '+MONTHS[d.getMonth()]+'</strong></button>'+
+      '<button class="ib" data-act="shift" data-n="1" aria-label="Día siguiente">'+I.right+'</button></div>'+chips(dayTotals(ui.date));
+  }else if(v==='cal'){
+    h='<div class="bar">'+lg+
+      '<button class="ib" data-act="month" data-n="-1" aria-label="Mes anterior">'+I.left+'</button>'+
+      '<div class="title"><small>'+ui.y+'</small><strong>'+cap(MONTHS[ui.m])+'</strong></div>'+
+      '<button class="ib" data-act="month" data-n="1" aria-label="Mes siguiente">'+I.right+'</button></div>'+chips(monthSaved());
+  }else{
+    h='<div class="bar">'+lg+'<div class="title"><small>'+esc(S.userName||'RoomReg')+'</small><strong>'+(v==='wset'?'Ajustes':'Bienvenida')+'</strong></div></div>';
+  }
+  if(v!=='welcome')h+='<div class="seg" style="margin-top:10px" role="tablist">'+[['day','Hoy'],['cal','Calendario'],['wset','Ajustes']].map(function(x){return '<button data-act="go" data-v="'+x[0]+'" class="'+(v===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>';
+  $('#top').innerHTML=h;
+}
+function viewWelcome(){return '<div class="panel" style="margin-top:20px"><h3>¿Cómo te llamas?</h3><p class="note">Tu nombre aparece en la app y servirá para identificar tus registros.</p><label class="field" for="wname">Nombre<input id="wname" type="text" maxlength="40" autocomplete="off" placeholder="Tu nombre"></label><button class="btn" data-act="save-name">Continuar</button></div>'}
+function viewWSet(){
+  var r=S.reminder||{on:false,time:'16:00'};
+  return '<div class="panel"><h3>Tu nombre</h3><label class="field" for="wname">Nombre<input id="wname" type="text" maxlength="40" autocomplete="off" value="'+esc(S.userName||'')+'"></label></div>'+
+  '<div class="panel" style="margin-top:14px"><h3>Apariencia</h3><div class="seg" role="group" aria-label="Apariencia">'+['auto','light','dark'].map(function(k){return '<button data-act="theme" data-k="'+k+'" class="'+(S.theme===k?'on':'')+'">'+({auto:'Automático',light:'Claro',dark:'Oscuro'})[k]+'</button>'}).join('')+'</div></div>'+
+  '<div class="panel" style="margin-top:14px"><h3>Recordatorio de fin de turno</h3>'+
+  '<label class="field" style="grid-auto-flow:column;align-items:center;justify-content:space-between;font-size:16px;color:var(--fg)" for="rem-on">Avisarme cada día<input id="rem-on" type="checkbox" style="width:24px;height:24px;accent-color:var(--accent)"'+(r.on?' checked':'')+'></label>'+
+  '<label class="field" for="rem-time">Hora del aviso<input id="rem-time" type="time" value="'+esc(r.time)+'"></label>'+
+  '<p class="note">La hora queda guardada. El aviso real llegará con la app de Android.</p></div>';
+}
 function renderTop(){
+  if(!S.dev)return workerTop();
   var v=ui.view,menu='<button class="ib" data-act="menu" aria-label="Abrir menú">'+I.menu+'</button>',h='';
   if(v==='day'){
     var d=parse(ui.date),isT=ui.date===todayStr();
@@ -397,6 +427,7 @@ function viewSettings(){
   (S.dev?'<button class="btn '+(ui.confirmRestore?'danger':'alt')+'" data-act="bk-restore">'+(ui.confirmRestore?'Confirmar: reemplaza todo lo actual':'Restaurar desde el texto')+'</button>':'')+'</div>';
 }
 function renderDrawer(){
+  if(!S.dev){$('#drawer').innerHTML='';$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');return}
   var nav=function(v,icon,label){return '<button class="nav'+(ui.view===v?' on':'')+'" data-act="go" data-v="'+v+'">'+icon+label+'</button>'};
   $('#drawer').innerHTML='<div class="brand"><div class="logo" data-act="logo">'+I.bed+'</div><div><strong>RoomReg</strong><span>'+(S.dev?'Modo desarrollador':'Registro de habitaciones')+'</span></div></div>'+
     nav('day',I.today,'Hoy')+nav('cal',I.cal,'Calendario')+(S.dev?nav('types',I.tag,'Tipos de trabajo'):'')+nav('export',I.csv,'Exportar Excel')+nav('settings',I.bell,'Recordatorio y copia')+
@@ -406,10 +437,11 @@ function renderDrawer(){
 }
 
 function render(){
-  if(ui.view==='types'&&!S.dev)ui.view='day';
+  if(!S.dev){if(!S.userName)ui.view='welcome';else if(['day','cal','wset'].indexOf(ui.view)<0)ui.view='day'}
+  else if(ui.view==='welcome'||ui.view==='wset')ui.view='day';
   renderTop();
   var v=ui.view;
-  $('#view').innerHTML=v==='day'?viewDay()+saveBar():v==='cal'?viewCal():v==='types'?viewTypes():v==='export'?viewExport():viewSettings();
+  $('#view').innerHTML=v==='welcome'?viewWelcome():v==='wset'?viewWSet():v==='day'?viewDay()+saveBar():v==='cal'?viewCal():v==='types'?viewTypes():v==='export'?viewExport():viewSettings();
   renderDrawer();
   if(v==='export')updateCsv();
   var inp=$('#qty-input');if(inp){inp.focus();inp.select()}
@@ -435,6 +467,7 @@ var A={
     var c=window.prompt('Código de desarrollador');if(c===null)return;
     sha('roomreg:'+c.trim()).then(function(x){if(x===DEVHASH){S.dev=true;save();render();toast('Modo desarrollador activado')}else toast('Código incorrecto')})},
   'dev-off':function(){S.dev=false;ui.menu=false;if(ui.view==='types')ui.view='day';save();render();toast('Modo usuario')},
+  'save-name':function(){var n=($('#wname').value||'').trim();if(!n){toast('Escribe tu nombre');return}S.userName=n;ui.view='day';save();render()},
   'menu':function(){ui.menu=!ui.menu;renderDrawer()},
   'menu-close':function(){ui.menu=false;renderDrawer()},
   'go':function(b){leaveDay(b.dataset.v,ui.date);ui.view=b.dataset.v;ui.menu=false;ui.confirmDel=null;ui.editing=null;render();window.scrollTo(0,0)},
@@ -460,7 +493,7 @@ var A={
   'sub':function(b){var t=typeById(b.dataset.t);if(rnd(dayTotals(ui.date)[t.id])<t.step)return;S.entries.push({id:uid(),date:ui.date,type:t.id,qty:-t.step,ts:Date.now()});ui.down=true;ui.flash='sub:'+t.id;ui.bump=t.id;save();render()},
   'edit':function(b){ui.editing=b.dataset.t;render()},
   'clear-ex':function(){S.entries=S.entries.filter(function(e){return !e.ex});S.example=false;Object.keys(S.saved).forEach(function(d){if(!S.entries.some(function(e){return e.date===d}))delete S.saved[d]});save();render();toast('Ejemplos borrados')},
-  'theme':function(b){S.theme=b.dataset.k;save();applyTheme();renderDrawer()},
+  'theme':function(b){S.theme=b.dataset.k;save();applyTheme();if(S.dev)renderDrawer();else render()},
   'add-type':function(){
     var n=$('#new-name').value.trim();if(!n){toast('Escribe un nombre');$('#new-name').focus();return}
     var u=$('#new-unit').value;
@@ -499,6 +532,7 @@ document.addEventListener('input',function(e){
   if(e.target.id==='bk-text'){ui.bk=e.target.value;ui.confirmRestore=false}
 });
 document.addEventListener('change',function(e){
+  if(e.target.id==='wname'&&S.userName){var n=e.target.value.trim();if(n){S.userName=n;save();toast('Nombre guardado');renderTop()}}
   if(e.target.id==='rem-on'||e.target.id==='rem-time'){S.reminder={on:$('#rem-on').checked,time:$('#rem-time').value||'16:00'};save();toast('Recordatorio guardado')}
   var id=e.target.dataset&&e.target.dataset.max;if(!id)return;var t=typeById(id);if(!t)return;var pl=parseLimit(e.target.value);if(!pl.ok){toast('Escribe solo números, por ejemplo 8');e.target.value=t.max||'';return}t.max=pl.val>0?pl.val:undefined;save();toast(t.max?'Límite guardado':'Sin límite')
 });
