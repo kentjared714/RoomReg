@@ -325,8 +325,47 @@ function viewExport(){
     '<label class="field" for="exp-to">Hasta<input id="exp-to" type="date" value="'+ui.to+'"></label></div>'+
     '<p class="note" id="exp-info"></p>'+
     '<textarea id="exp-text" rows="10" readonly aria-label="Contenido del CSV"></textarea>'+
-    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="download">Descargar archivo .csv</button>'+'<button class="btn alt" data-act="copy">Copiar texto</button>'+
-    '<p class="note">Siempre sale todo junto: una fila por día y una columna por tipo de trabajo. Solo salen los días que guardaste. Se genera un archivo .csv que abre Excel u Hojas de cálculo; con “Enviar” eliges la app (Excel, Sheets, WhatsApp, correo).</p></div>';
+    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="download">Descargar Excel (.xlsx)</button>'+'<button class="btn alt" data-act="download" data-k="csv">Descargar .csv</button>'+'<button class="btn alt" data-act="copy">Copiar texto</button>'+
+    '<p class="note">Siempre sale todo junto: una fila por día y una columna por tipo de trabajo. Solo salen los días que guardaste. Se genera un archivo Excel (.xlsx) con una columna por tipo; con “Enviar” eliges la app (Excel, Sheets, WhatsApp, correo).</p></div>';
+}
+
+/* ---------- XLSX (zip sin compresión, sin librerías) ---------- */
+var CRC=(function(){var t=[],c,n,k;for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){var c=0xFFFFFFFF;for(var i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  var enc=new TextEncoder(),parts=[],cd=[],off=0;
+  function u16(v){return [v&255,(v>>>8)&255]}function u32(v){return [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255]}
+  files.forEach(function(f){
+    var nm=enc.encode(f.name),d=enc.encode(f.data),crc=crc32(d);
+    var h=[].concat(u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(crc),u32(d.length),u32(d.length),u16(nm.length),u16(0));
+    parts.push(new Uint8Array(h),nm,d);
+    cd.push({h:[].concat(u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),u32(crc),u32(d.length),u32(d.length),u16(nm.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(off)),nm:nm});
+    off+=h.length+nm.length+d.length;
+  });
+  var cdSize=0;cd.forEach(function(e){parts.push(new Uint8Array(e.h),e.nm);cdSize+=e.h.length+e.nm.length});
+  parts.push(new Uint8Array([].concat(u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(cdSize),u32(off),u16(0))));
+  return new Blob(parts,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function xmlEsc(x){return String(x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function xlsxFile(){
+  var days={};S.entries.forEach(function(e){if(e.date>=ui.from&&e.date<=ui.to){(days[e.date]=days[e.date]||{});days[e.date][e.type]=(days[e.date][e.type]||0)+e.qty}});
+  var keys=Object.keys(days).sort(),sums={};S.types.forEach(function(t){sums[t.id]=0});
+  var rows=[[{s:'Fecha',b:1}].concat(S.types.map(function(t){return {s:t.name+(t.unit==='h'?' (h)':''),b:1}}))];
+  keys.forEach(function(k){rows.push([{s:k}].concat(S.types.map(function(t){var v=rnd(days[k][t.id]||0);sums[t.id]+=v;return {n:v}})))});
+  if(keys.length)rows.push([{s:'Total',b:1}].concat(S.types.map(function(t){return {n:rnd(sums[t.id]),b:1}})));
+  function col(i){return String.fromCharCode(65+i)}
+  var sd=rows.map(function(r,ri){return '<row r="'+(ri+1)+'">'+r.map(function(c,ci){var ref=col(ci)+(ri+1),st=c.b?' s="1"':'';
+    return c.n!==undefined?'<c r="'+ref+'"'+st+'><v>'+c.n+'</v></c>':'<c r="'+ref+'" t="inlineStr"'+st+'><is><t>'+xmlEsc(c.s)+'</t></is></c>'}).join('')+'</row>'}).join('');
+  var X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  var files=[
+   {name:'[Content_Types].xml',data:X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+   {name:'_rels/.rels',data:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+   {name:'xl/workbook.xml',data:X+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="RoomReg" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+   {name:'xl/_rels/workbook.xml.rels',data:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+   {name:'xl/styles.xml',data:X+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+   {name:'xl/worksheets/sheet1.xml',data:X+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="'+(S.types.length+1)+'" width="20" customWidth="1"/></cols><sheetData>'+sd+'</sheetData></worksheet>'}
+  ];
+  return new File([zipStore(files)],'RoomReg_'+ui.from+'_'+ui.to+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 function csvFile(){var c=csvText();return new File(['\ufeff'+c.text],'RoomReg_'+ui.from+'_'+ui.to+'.csv',{type:'text/csv'})}
 function updateCsv(){
@@ -412,8 +451,8 @@ var A={
   'del-type':function(b){ui.confirmDel=b.dataset.t;render()},
   'del-type-no':function(){ui.confirmDel=null;render()},
   'del-type-ok':function(b){var id=b.dataset.t;S.types=S.types.filter(function(t){return t.id!==id});S.entries=S.entries.filter(function(e){return e.type!==id});Object.keys(S.saved).forEach(function(d){delete S.saved[d][id]});ui.confirmDel=null;save();render()},
-  'download':function(){var f=csvFile();var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);toast('Archivo descargado')},
-  'share':function(){var f=csvFile();
+  'download':function(b){var f=(b&&b.dataset&&b.dataset.k==='csv')?csvFile():xlsxFile();var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);toast('Archivo descargado')},
+  'share':function(){var f=xlsxFile();
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'RoomReg '+ui.from+' a '+ui.to}).catch(function(){})}
     else{A.download();toast('Descargado. Ábrelo con Excel')}},
   'copy':function(){
