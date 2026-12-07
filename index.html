@@ -210,6 +210,8 @@ try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.types||!S.entries)S=seed();
 if(!S.saved)S.saved=buildSaved(S.entries,null);
 S.types.forEach(function(t){if(t.id==='hab'&&t.max===undefined)t.max=30;if(t.id==='hor'&&t.max===undefined)t.max=14});
+var DEVHASH='c405a3b6a2e7b79cf39a41c57d39cdfb71f5e1084deff7b0ac64a53b02e917d9';
+function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')})}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 var now0=new Date();
@@ -389,21 +391,22 @@ function viewSettings(){
   '<label class="field" for="rem-time">Hora del aviso<input id="rem-time" type="time" value="'+esc(r.time)+'"></label>'+
   '<p class="note">La hora queda guardada. El aviso real llegará con la app de Android; una página web no puede avisar con la app cerrada.</p></div>'+
   '<div class="panel" style="margin-top:14px"><h3>Copia de seguridad</h3>'+
-  '<p class="note">Genera un texto con todos tus registros y guárdalo donde quieras, por ejemplo en notas o en un correo. Para recuperarlos, pégalo aquí y restaura.</p>'+
+  '<p class="note">Genera un texto con todos tus registros y guárdalo donde quieras, por ejemplo en notas o en un correo. Para recuperarlos, pega la copia aquí y restaura (solo modo desarrollador).</p>'+
   '<textarea id="bk-text" rows="6" placeholder="Aquí aparece la copia, o pega una copia para restaurar" aria-label="Texto de la copia de seguridad">'+esc(ui.bk||'')+'</textarea>'+
   '<button class="btn" data-act="bk-make">Generar y copiar copia</button>'+
-  '<button class="btn '+(ui.confirmRestore?'danger':'alt')+'" data-act="bk-restore">'+(ui.confirmRestore?'Confirmar: reemplaza todo lo actual':'Restaurar desde el texto')+'</button></div>';
+  (S.dev?'<button class="btn '+(ui.confirmRestore?'danger':'alt')+'" data-act="bk-restore">'+(ui.confirmRestore?'Confirmar: reemplaza todo lo actual':'Restaurar desde el texto')+'</button>':'')+'</div>';
 }
 function renderDrawer(){
   var nav=function(v,icon,label){return '<button class="nav'+(ui.view===v?' on':'')+'" data-act="go" data-v="'+v+'">'+icon+label+'</button>'};
-  $('#drawer').innerHTML='<div class="brand"><div class="logo">'+I.bed+'</div><div><strong>RoomReg</strong><span>Registro de habitaciones</span></div></div>'+
-    nav('day',I.today,'Hoy')+nav('cal',I.cal,'Calendario')+nav('types',I.tag,'Tipos de trabajo')+nav('export',I.csv,'Exportar Excel')+nav('settings',I.bell,'Recordatorio y copia')+
-    '<div class="sep"></div><div class="lbl">Apariencia</div><div class="seg" role="group" aria-label="Apariencia">'+
+  $('#drawer').innerHTML='<div class="brand"><div class="logo" data-act="logo">'+I.bed+'</div><div><strong>RoomReg</strong><span>'+(S.dev?'Modo desarrollador':'Registro de habitaciones')+'</span></div></div>'+
+    nav('day',I.today,'Hoy')+nav('cal',I.cal,'Calendario')+(S.dev?nav('types',I.tag,'Tipos de trabajo'):'')+nav('export',I.csv,'Exportar Excel')+nav('settings',I.bell,'Recordatorio y copia')+
+    (S.dev?'<button class="nav" data-act="dev-off">'+I.check+'Salir de modo desarrollador</button>':'')+'<div class="sep"></div><div class="lbl">Apariencia</div><div class="seg" role="group" aria-label="Apariencia">'+
     ['auto','light','dark'].map(function(k){return '<button data-act="theme" data-k="'+k+'" class="'+(S.theme===k?'on':'')+'">'+({auto:'Automático',light:'Claro',dark:'Oscuro'})[k]+'</button>'}).join('')+'</div>';
   $('#drawer').classList.toggle('on',ui.menu);$('#scrim').classList.toggle('on',ui.menu);
 }
 
 function render(){
+  if(ui.view==='types'&&!S.dev)ui.view='day';
   renderTop();
   var v=ui.view;
   $('#view').innerHTML=v==='day'?viewDay()+saveBar():v==='cal'?viewCal():v==='types'?viewTypes():v==='export'?viewExport():viewSettings();
@@ -426,6 +429,12 @@ function commitEdit(val){
   render();
 }
 var A={
+  'logo':function(){ui.taps=(ui.taps||0)+1;clearTimeout(ui.tapT);ui.tapT=setTimeout(function(){ui.taps=0},2500);
+    if(ui.taps<7)return;ui.taps=0;
+    if(S.dev){toast('Ya estás en modo desarrollador');return}
+    var c=window.prompt('Código de desarrollador');if(c===null)return;
+    sha('roomreg:'+c.trim()).then(function(x){if(x===DEVHASH){S.dev=true;save();render();toast('Modo desarrollador activado')}else toast('Código incorrecto')})},
+  'dev-off':function(){S.dev=false;ui.menu=false;if(ui.view==='types')ui.view='day';save();render();toast('Modo usuario')},
   'menu':function(){ui.menu=!ui.menu;renderDrawer()},
   'menu-close':function(){ui.menu=false;renderDrawer()},
   'go':function(b){leaveDay(b.dataset.v,ui.date);ui.view=b.dataset.v;ui.menu=false;ui.confirmDel=null;ui.editing=null;render();window.scrollTo(0,0)},
