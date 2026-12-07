@@ -325,7 +325,7 @@ function viewExport(){
     '<label class="field" for="exp-to">Hasta<input id="exp-to" type="date" value="'+ui.to+'"></label></div>'+
     '<p class="note" id="exp-info"></p>'+
     
-    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="download">Descargar Excel (.xlsx)</button>'+
+    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="share-text">Enviar como texto (WhatsApp)</button>'+'<button class="btn alt" data-act="download">Descargar Excel (.xlsx)</button>'+
     '<p class="note">Siempre sale todo junto: una fila por día y una columna por tipo de trabajo. Solo salen los días que guardaste. Se genera un archivo Excel (.xlsx) con una columna por tipo; con “Enviar” eliges la app (Excel, Sheets, WhatsApp, correo).</p></div>';
 }
 
@@ -366,6 +366,14 @@ function xlsxFile(){
    {name:'xl/worksheets/sheet1.xml',data:X+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="'+(S.types.length+1)+'" width="20" customWidth="1"/></cols><sheetData>'+sd+'</sheetData></worksheet>'}
   ];
   return new File([zipStore(files)],'RoomReg_'+ui.from+'_'+ui.to+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function summaryText(){
+  var days={};S.entries.forEach(function(e){if(e.date>=ui.from&&e.date<=ui.to){(days[e.date]=days[e.date]||{});days[e.date][e.type]=(days[e.date][e.type]||0)+e.qty}});
+  var keys=Object.keys(days).sort(),sums={};S.types.forEach(function(t){sums[t.id]=0});
+  var L=['RoomReg · '+ui.from+' a '+ui.to];
+  keys.forEach(function(k){var p=k.split('-');L.push(p[2]+'/'+p[1]+': '+S.types.map(function(t){var v=rnd(days[k][t.id]||0);sums[t.id]+=v;return t.name+' '+fmt(t,v)}).join(' · '))});
+  if(!keys.length)L.push('Sin registros en este rango.');else L.push('TOTAL: '+S.types.map(function(t){return t.name+' '+fmt(t,sums[t.id])}).join(' · '));
+  return L.join('\n');
 }
 function csvFile(){var c=csvText();return new File(['\ufeff'+c.text],'RoomReg_'+ui.from+'_'+ui.to+'.csv',{type:'text/csv'})}
 function updateCsv(){
@@ -454,7 +462,10 @@ var A={
   'download':function(b){var f=(b&&b.dataset&&b.dataset.k==='csv')?csvFile():xlsxFile();var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);toast('Archivo descargado')},
   'share':function(){var f=xlsxFile();
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'RoomReg '+ui.from+' a '+ui.to}).catch(function(){})}
-    else{A.download();toast('Descargado. Ábrelo con Excel')}},
+    else{A.download();toast('Chrome no deja enviar .xlsx directo: se descargó. Usa "Enviar como texto" o compártelo desde Archivos')}},
+  'share-text':function(){var tx=summaryText();
+    if(navigator.share){navigator.share({title:'RoomReg',text:tx}).catch(function(){})}
+    else{window.open('https://wa.me/?text='+encodeURIComponent(tx),'_blank')}},
   'copy':function(){
     var ta=$('#exp-text');
     function fallback(){ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'CSV copiado':'Selecciona el texto y cópialo')}
