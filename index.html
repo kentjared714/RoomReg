@@ -210,7 +210,7 @@ try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.types||!S.entries)S=seed();
 if(!S.saved)S.saved=buildSaved(S.entries,null);
 S.types.forEach(function(t){if(t.id==='hab'&&t.max===undefined)t.max=30;if(t.id==='hor'&&t.max===undefined)t.max=14});
-var DEVHASH='c405a3b6a2e7b79cf39a41c57d39cdfb71f5e1084deff7b0ac64a53b02e917d9';
+var DEVHASH='e68ab831ecfd3276a4991aa28e41e68b3bd7f9d953d09d95bb4e1458ad3f3192';
 function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')})}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
