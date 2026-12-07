@@ -186,7 +186,7 @@ var cap=function(s){return s.charAt(0).toUpperCase()+s.slice(1)};
 var rnd=function(v){return Math.round(v*100)/100};
 var uid=function(){return 'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
 function fmt(t,v){v=rnd(v);if(t.unit==='h')return v.toFixed(1).replace('.',',')+' h';return Number.isInteger(v)?String(v):String(v).replace('.',',')}
-function fmtRaw(v){v=rnd(v);return String(v)}
+function fmtRaw(v){v=rnd(v);return String(v).replace('.',',')}
 
 function buildSaved(entries,skip){var s={};entries.forEach(function(e){if(e.date===skip)return;s[e.date]=s[e.date]||{};s[e.date][e.type]=rnd((s[e.date][e.type]||0)+e.qty)});Object.keys(s).forEach(function(d){Object.keys(s[d]).forEach(function(k){if(s[d][k]<=0)delete s[d][k]});if(!Object.keys(s[d]).length)delete s[d]});return s}
 function seed(){
@@ -312,12 +312,12 @@ function viewTypes(){
 function csvText(){
   var from=ui.from,to=ui.to;
   var days={};S.entries.forEach(function(e){if(e.date>=from&&e.date<=to){(days[e.date]=days[e.date]||{});days[e.date][e.type]=(days[e.date][e.type]||0)+e.qty}});
-  var keys=Object.keys(days).sort(),q=function(s){s=String(s);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  var keys=Object.keys(days).sort(),q=function(s){s=String(s);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   var head=['Fecha'].concat(S.types.map(function(t){return q(t.name+(t.unit==='h'?' (h)':''))}));
   var sums={};S.types.forEach(function(t){sums[t.id]=0});
-  var rows=keys.map(function(k){return [k].concat(S.types.map(function(t){var v=rnd(days[k][t.id]||0);sums[t.id]+=v;return fmtRaw(v)})).join(',')});
-  if(keys.length)rows.push(['Total'].concat(S.types.map(function(t){return fmtRaw(sums[t.id])})).join(','));
-  return {text:[head.join(',')].concat(rows).join('\n'),n:keys.length};
+  var rows=keys.map(function(k){return [k].concat(S.types.map(function(t){var v=rnd(days[k][t.id]||0);sums[t.id]+=v;return fmtRaw(v)})).join(';')});
+  if(keys.length)rows.push(['Total'].concat(S.types.map(function(t){return fmtRaw(sums[t.id])})).join(';'));
+  return {text:[head.join(';')].concat(rows).join('\n'),n:keys.length};
 }
 function viewExport(){
   return '<div class="panel"><h3>Elige el rango de fechas</h3><div class="two">'+
@@ -325,9 +325,10 @@ function viewExport(){
     '<label class="field" for="exp-to">Hasta<input id="exp-to" type="date" value="'+ui.to+'"></label></div>'+
     '<p class="note" id="exp-info"></p>'+
     '<textarea id="exp-text" rows="10" readonly aria-label="Contenido del CSV"></textarea>'+
-    '<button class="btn" data-act="copy">Copiar CSV</button>'+
-    '<p class="note">Siempre sale todo junto: una fila por día y una columna por tipo de trabajo. Solo salen los días que guardaste. En esta versión se copia el texto; en la app de Android será un archivo para compartir por WhatsApp o correo.</p></div>';
+    '<button class="btn" data-act="share">Enviar / abrir en Excel</button>'+'<button class="btn alt" data-act="download">Descargar archivo .csv</button>'+'<button class="btn alt" data-act="copy">Copiar texto</button>'+
+    '<p class="note">Siempre sale todo junto: una fila por día y una columna por tipo de trabajo. Solo salen los días que guardaste. Se genera un archivo .csv que abre Excel u Hojas de cálculo; con “Enviar” eliges la app (Excel, Sheets, WhatsApp, correo).</p></div>';
 }
+function csvFile(){var c=csvText();return new File(['\ufeff'+c.text],'RoomReg_'+ui.from+'_'+ui.to+'.csv',{type:'text/csv'})}
 function updateCsv(){
   var ta=$('#exp-text');if(!ta)return;
   var c=csvText();ta.value=c.text;
@@ -411,6 +412,10 @@ var A={
   'del-type':function(b){ui.confirmDel=b.dataset.t;render()},
   'del-type-no':function(){ui.confirmDel=null;render()},
   'del-type-ok':function(b){var id=b.dataset.t;S.types=S.types.filter(function(t){return t.id!==id});S.entries=S.entries.filter(function(e){return e.type!==id});Object.keys(S.saved).forEach(function(d){delete S.saved[d][id]});ui.confirmDel=null;save();render()},
+  'download':function(){var f=csvFile();var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);toast('Archivo descargado')},
+  'share':function(){var f=csvFile();
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'RoomReg '+ui.from+' a '+ui.to}).catch(function(){})}
+    else{A.download();toast('Descargado. Ábrelo con Excel')}},
   'copy':function(){
     var ta=$('#exp-text');
     function fallback(){ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'CSV copiado':'Selecciona el texto y cópialo')}
